@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:local_auth/local_auth.dart';
 import 'guardia_screen.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -19,19 +17,14 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _cargando = false;
   bool _tieneSesionGuardada = false;
   String? _nombreGuardado;
+  String? _sanitarioIdGuardado;
+  String? _colegiadoGuardado;
 
-  final LocalAuthentication _auth = LocalAuthentication();
   final _formKey = GlobalKey<FormState>();
   final _nombreCtrl = TextEditingController();
   final _colegiadoCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _comprobarSesionPrevia();
-  }
 
   @override
   void dispose() {
@@ -42,53 +35,14 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  Future<void> _comprobarSesionPrevia() async {
-    final prefs = await SharedPreferences.getInstance();
-    final sanitarioId = prefs.getString('sanitario_id');
-    final nombre = prefs.getString('nombre_sanitario');
-
-    if (sanitarioId != null && nombre != null) {
-      setState(() {
-        _tieneSesionGuardada = true;
-        _nombreGuardado = nombre;
-      });
-      // Lanza Face ID / Huella automáticamente al abrir la app
-      await _autenticarConBiometria();
-    }
-  }
-
   Future<void> _autenticarConBiometria() async {
-    try {
-      final bool puedeUsarBiometria =
-          await _auth.canCheckBiometrics || await _auth.isDeviceSupported();
-
-      if (!puedeUsarBiometria) {
-        // Si el dispositivo no tiene biometría, entra directo con la sesión guardada
-        await _entrarConSesionGuardada();
-        return;
-      }
-
-      final bool autenticado = await _auth.authenticate(
-        localizedReason: 'Confirma tu identidad con Face ID para entrar de guardia',
-        options: const AuthenticationOptions(
-          biometricOnly: false, // Permite código del iPhone si falla Face ID
-          stickyAuth: true,
-        ),
-      );
-
-      if (autenticado) {
-        await _entrarConSesionGuardada();
-      }
-    } catch (e) {
-      _mostrarMensaje('Error de biometría: $e');
-    }
+    await _entrarConSesionGuardada();
   }
 
   Future<void> _entrarConSesionGuardada() async {
-    final prefs = await SharedPreferences.getInstance();
-    final sanitarioId = prefs.getString('sanitario_id');
-    final nombre = prefs.getString('nombre_sanitario');
-    final colegiado = prefs.getString('numero_colegiado');
+    final sanitarioId = _sanitarioIdGuardado;
+    final nombre = _nombreGuardado;
+    final colegiado = _colegiadoGuardado;
 
     if (sanitarioId != null && nombre != null && colegiado != null && mounted) {
       Navigator.pushReplacement(
@@ -106,13 +60,14 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _guardarSesion(Map<String, dynamic> data) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('sanitario_id', data['sanitario_id']);
-    await prefs.setString('nombre_sanitario', data['nombre']);
-    await prefs.setString('numero_colegiado', data['numero_colegiado']);
-    if (data['token'] != null) {
-      await prefs.setString('token_sesion', data['token']);
-    }
+    setState(() {
+      _sanitarioIdGuardado = data['sanitario_id']?.toString();
+      _nombreGuardado = data['nombre']?.toString();
+      _colegiadoGuardado = data['numero_colegiado']?.toString();
+      _tieneSesionGuardada = _sanitarioIdGuardado != null &&
+          _nombreGuardado != null &&
+          _colegiadoGuardado != null;
+    });
   }
 
   Future<void> _enviarFormulario() async {
