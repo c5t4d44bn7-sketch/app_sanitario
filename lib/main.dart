@@ -18,7 +18,7 @@ class AppSanitario extends StatelessWidget {
         useMaterial3: true,
       ),
       home: const AuthScreen(
-      apiUrl: 'http://34.253.186.253',
+      apiUrl: 'http://34.253.186.253:8000',
 ),
     );
   }
